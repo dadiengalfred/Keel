@@ -1,0 +1,9 @@
+# Keel's backend workspace. The shared backend packages (http, providers, runtime, db, ...) live in
+# ../../packages and are linked in, so Keel runs on the same backend as Nexus.
+# web/ is deliberately outside: it installs on its own so Vercel can build it from this repo alone.
+packages:
+  - "core"
+  - "api"
+
+allowBuilds:
+  esbuild: true
