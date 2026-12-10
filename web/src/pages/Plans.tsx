@@ -324,12 +324,12 @@ function CandidateTable({
               <td>
                 <div>{x.label}</div>
                 {x.rejected.length > 0 ? (
-                  <div className="loss" style={{ fontSize: 11.5 }}>
+                  <div className="loss" style={{ fontSize: 12 }}>
                     {x.rejected[0]}
                     {x.rejected.length > 1 ? ` (+${x.rejected.length - 1})` : ""}
                   </div>
                 ) : x.kind === "hold" ? (
-                  <div className="dim" style={{ fontSize: 11.5 }}>
+                  <div className="dim" style={{ fontSize: 12 }}>
                     Baseline: no action
                   </div>
                 ) : null}
@@ -338,7 +338,7 @@ function CandidateTable({
               <td className="right num">
                 {x.costUsd > 0 ? usdCompact(x.costUsd) : "—"}
                 {x.turnoverUsd > 0 && (
-                  <div className="dim" style={{ fontSize: 11 }}>
+                  <div className="dim" style={{ fontSize: 12 }}>
                     {Math.round((x.costUsd / x.turnoverUsd) * 10_000)} bps
                   </div>
                 )}

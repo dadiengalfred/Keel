@@ -89,7 +89,7 @@ export default function Sidebar({
                 alignItems: "center",
                 justifyContent: "center",
                 fontSize: 14,
-                fontWeight: 700,
+                fontWeight: 600,
                 color: "#fff",
               }}
             >
@@ -159,7 +159,7 @@ export default function Sidebar({
                       style={{ color: active ? C.accent : "currentColor" }}
                     />
                     {!compact && (
-                      <span style={{ fontSize: 14, fontWeight: active ? 500 : 400, flex: 1 }}>
+                      <span style={{ fontSize: 13, fontWeight: active ? 500 : 400, flex: 1 }}>
                         {n.label}
                       </span>
                     )}

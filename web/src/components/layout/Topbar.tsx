@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { PageId } from "../../lib/route.ts";
 import Icon from "../ui/Icon.tsx";
-import { Button, bareButton, C, MONO, trunc } from "../ui/Shared.tsx";
+import { Button, bareButton, C, trunc } from "../ui/Shared.tsx";
 import AccountMenu from "./AccountMenu.tsx";
 import { pageLabel } from "./nav.ts";
 
@@ -69,7 +69,6 @@ export default function Topbar({
           <span
             title={wallet}
             style={{
-              fontFamily: MONO,
               fontSize: 12,
               color: C.subtle,
               border: `1px solid ${C.border}`,

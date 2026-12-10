@@ -18,7 +18,7 @@ import { useSession } from "../lib/session.ts";
 function SignInFirst() {
   return (
     <div style={{ maxWidth: 520, margin: "48px auto", textAlign: "center" }} className="k-grid">
-      <h1 style={{ fontSize: 22, fontWeight: 600 }}>Paper accounts are per user</h1>
+      <h1 style={{ fontSize: 20, fontWeight: 600 }}>Paper accounts are per user</h1>
       <p className="muted">
         Sign in to keep simulated accounts and their ledgers. Analysing a wallet and comparing plans
         works without an account.

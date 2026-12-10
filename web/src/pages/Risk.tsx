@@ -355,7 +355,7 @@ function RowCells(props: {
     <>
       <div style={{ alignSelf: "center" }}>
         <div style={{ fontSize: 13 }}>{alphaLabel(props.alpha)}</div>
-        <div className="num dim" style={{ fontSize: 11 }}>
+        <div className="num dim" style={{ fontSize: 12 }}>
           α = {props.alpha}
         </div>
       </div>
@@ -366,7 +366,7 @@ function RowCells(props: {
         const on = props.selected === r;
         return (
           <button type="button" key={w} aria-pressed={on} onClick={() => props.onPick(w)}>
-            <div className="num" style={{ fontSize: 15 }}>
+            <div className="num" style={{ fontSize: 14 }}>
               {usdCompact(r.endValueUsd)}
             </div>
             <div className={`num ${change < -0.005 ? "loss" : "dim"}`} style={{ fontSize: 12 }}>

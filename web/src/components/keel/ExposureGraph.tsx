@@ -146,7 +146,7 @@ export function ExposureGraph(props: {
               textAnchor="middle"
               fontSize={10.5}
               fill="#959aa3"
-              fontFamily="JetBrains Mono, monospace"
+              fontFamily="Inter, system-ui, sans-serif"
             >
               {usdCompact(h.valueUsd)}
             </text>

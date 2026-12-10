@@ -393,7 +393,7 @@ function HoldingsTable({
                             ) : null,
                           )}
                         </div>
-                        <div className="dim" style={{ fontSize: 11, marginTop: 4 }}>
+                        <div className="dim" style={{ fontSize: 12, marginTop: 4 }}>
                           {pct(mix.wallet / 100, 1)} in wallets · {h.holders.length} accounts
                         </div>
                       </>

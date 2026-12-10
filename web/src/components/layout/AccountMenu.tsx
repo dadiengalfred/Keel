@@ -57,7 +57,7 @@ export default function AccountMenu({ onOpenProfile }: { onOpenProfile: () => vo
           background: C.accentSoft,
           border: `1px solid ${open ? C.accent : C.border}`,
           color: C.accent,
-          fontSize: 14,
+          fontSize: 13,
           fontWeight: 600,
           display: "flex",
           alignItems: "center",

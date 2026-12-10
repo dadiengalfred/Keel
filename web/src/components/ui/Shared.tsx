@@ -162,7 +162,7 @@ export const Row = ({
         flex: "0 0 auto",
         maxWidth: "65%",
         overflowWrap: "anywhere",
-        ...(mono && { fontFamily: MONO, fontSize: 12 }),
+        ...(mono && { fontSize: 12 }),
       }}
     >
       {val}

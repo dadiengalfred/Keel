@@ -123,7 +123,7 @@ export default function Methodology() {
             <div key={s.title} style={{ display: "flex", gap: 12 }}>
               <span style={{ fontSize: 12, color: C.faint, paddingTop: 2 }}>0{i + 1}</span>
               <div>
-                <div style={{ fontSize: 14, fontWeight: 500, color: C.text }}>{s.title}</div>
+                <div style={{ fontSize: 14, fontWeight: 600, color: C.text }}>{s.title}</div>
                 <div style={{ fontSize: 13, color: C.subtle, lineHeight: 1.55, marginTop: 2 }}>
                   {s.body}
                 </div>
