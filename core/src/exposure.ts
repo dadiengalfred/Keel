@@ -1,6 +1,9 @@
 import type { Provenance } from "@repo/contracts";
 import type {
   AccountProgram,
+  CoinRef,
+  CoinTicker,
+  Exchange,
   Observed,
   OnchainPool,
   TokenAccountOwner,
@@ -32,8 +35,19 @@ export const REFERENCE_MINTS: Readonly<Record<string, string>> = {
   jupSoLaHXQiZZTSfEWMTRRgpnyFm8f6sZdosWBjx93v: "JupSOL",
 };
 
+/**
+ * Exchanges count toward order-book depth only at CoinGecko trust score 9 or 10. Lower-rated
+ * venues often report depth that their volume cannot support.
+ */
+export const MIN_EXCHANGE_TRUST = 9;
+/** CoinGecko's category name for coins pegged to a currency. */
+export const STABLECOIN_CATEGORY = "Stablecoins";
+
 export interface ExposureReader {
   onchainTokenPools(network: string, address: string): Promise<Observed<OnchainPool[]>>;
+  coinByContract(network: string, address: string): Promise<CoinRef | null>;
+  coinTickers(coinId: string): Promise<Observed<CoinTicker[]>>;
+  exchanges(): Promise<Observed<Exchange[]>>;
   getTokenLargestAccounts(mint: string): Promise<TokenLargestAccounts>;
   getTokenSupply(mint: string): Promise<TokenSupply>;
   getTokenAccountOwners(addresses: string[]): Promise<TokenAccountOwner[]>;
@@ -92,8 +106,19 @@ export interface HoldingExposure {
   otherPools: PoolRef[];
   supplyRaw: string | null;
   holders: Holder[];
+  /**
+   * USD of bids within 2% of the price on CoinGecko-trusted centralised exchanges. Not part of
+   * liquidityUsd (DEX pools only); the engine adds it as an equivalent pool.
+   */
+  exchangeDepthUsd: number;
+  /** The exchanges counted in exchangeDepthUsd, deepest first. */
+  exchangeVenues: string[];
+  /** CoinGecko lists the coin under "Stablecoins": a crash scenario on it is a depeg. */
+  isStablecoin: boolean;
   /** Holder data could not be read (very widely held mints are refused by the RPC). */
   holdersUnavailable: boolean;
+  /** Why holder data is missing, in words a reader can act on; null when it is present. */
+  holdersNote: string | null;
   /** Paired-asset mix of liquidity, largest first: share in percent. */
   pairedWith: { mint: string; sharePct: number }[];
   evidenceIds: string[];
@@ -134,6 +159,10 @@ export interface HoldingObservation {
   largest: TokenLargestAccounts | null;
   owners: TokenAccountOwner[];
   programs: AccountProgram[];
+  /** CoinGecko markets for the coin, and which exchanges CoinGecko trusts; null when unlisted. */
+  exchange: { tickers: Observed<CoinTicker[]>; trusted: string[] } | null;
+  /** CoinGecko's categories for the coin; empty when it is not listed. */
+  categories: string[];
   fetchedAt: string;
   errors: string[];
 }
@@ -254,11 +283,15 @@ export function buildExposure(
       decimals: position.decimals,
       amountRaw: position.amountRaw,
       liquidityUsd: 0,
+      exchangeDepthUsd: 0,
+      exchangeVenues: [] as string[],
+      isStablecoin: false,
       pools: [] as PoolRef[],
       otherPools: [] as PoolRef[],
       supplyRaw: null as string | null,
       holders: [] as Holder[],
       holdersUnavailable: false,
+      holdersNote: null as string | null,
       pairedWith: [] as { mint: string; sharePct: number }[],
       evidenceIds: [] as string[],
     };
@@ -312,6 +345,16 @@ export function buildExposure(
       ),
     );
 
+    const depth = exchangeDepthOf(obs.exchange);
+    if (obs.exchange && depth.usd > 0) {
+      ids.push(
+        cite(
+          `${symbol}: ${usd(depth.usd)} of bids within 2% of the price on ${depth.venues.length} exchanges CoinGecko rates ${MIN_EXCHANGE_TRUST}/10 or higher (${depth.venues.slice(0, 4).join(", ")}${depth.venues.length > 4 ? ", …" : ""})`,
+          obs.exchange.tickers.provenance,
+        ),
+      );
+    }
+
     const { holders, supply } = holdersOf(obs, portfolio.owner);
     const wallets = holders.filter((h) => h.kind === "wallet");
     if (holders.length > 0 && supply !== null) {
@@ -332,11 +375,15 @@ export function buildExposure(
       status: "modeled",
       reason: null,
       liquidityUsd,
+      exchangeDepthUsd: depth.usd,
+      exchangeVenues: depth.venues,
+      isStablecoin: obs.categories.includes(STABLECOIN_CATEGORY),
       pools,
       otherPools,
       supplyRaw: supply === null ? null : supply.toString(),
       holders,
       holdersUnavailable: holders.length === 0,
+      holdersNote: holders.length === 0 ? holdersNoteOf(obs.errors) : null,
       pairedWith: pairedMix(pools),
       evidenceIds: ids,
     };
@@ -427,6 +474,49 @@ export function buildExposure(
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+/** The RPC refuses to rank holders of mints with millions of accounts (wrapped SOL, for one). */
+const TOO_WIDELY_HELD = /too many accounts/i;
+/** Ranking holders is a heavy RPC call (seconds each); a burst of them gets throttled. */
+const HOLDER_LOOKUPS_AT_ONCE = 3;
+
+/** Bid depth within 2% across trusted exchanges, summed per exchange, deepest exchange first. */
+export function exchangeDepthOf(exchange: HoldingObservation["exchange"]): {
+  usd: number;
+  venues: string[];
+} {
+  if (!exchange) return { usd: 0, venues: [] };
+  const trusted = new Set(exchange.trusted);
+  const byVenue = new Map<string, number>();
+  for (const t of exchange.tickers.data) {
+    const down = t.cost_to_move_down_usd ?? 0;
+    // CoinGecko flags anomalous or stale tickers itself; their depth is not trusted either.
+    if (!trusted.has(t.market.identifier) || t.is_anomaly || t.is_stale || !(down > 0)) continue;
+    byVenue.set(t.market.name, (byVenue.get(t.market.name) ?? 0) + down);
+  }
+  const venues = [...byVenue].sort((a, b) => b[1] - a[1]);
+  return { usd: venues.reduce((s, [, v]) => s + v, 0), venues: venues.map(([name]) => name) };
+}
+
+function holdersNoteOf(errors: string[]): string {
+  if (errors.some((e) => TOO_WIDELY_HELD.test(e))) return "Too widely held to list";
+  return "Holder lookup failed; analyse again";
+}
+
+function limit(concurrency: number) {
+  let active = 0;
+  const waiting: (() => void)[] = [];
+  return async <T>(task: () => Promise<T>): Promise<T> => {
+    if (active >= concurrency) await new Promise<void>((r) => waiting.push(r));
+    active += 1;
+    try {
+      return await task();
+    } finally {
+      active -= 1;
+      waiting.shift()?.();
+    }
+  };
+}
+
 /** Gathers provider observations for the holdings that will be modeled. One failure is local. */
 export async function gatherObservations(
   portfolio: Portfolio,
@@ -435,6 +525,16 @@ export async function gatherObservations(
 ): Promise<Map<string, HoldingObservation>> {
   const modeled = selectModeled(portfolio.positions);
   const out = new Map<string, HoldingObservation>();
+  const holderSlot = limit(HOLDER_LOOKUPS_AT_ONCE);
+  let exchangeError: string | null = null;
+  // One trust list per analysis; without it no exchange depth is counted, and the rest goes on.
+  const trusted = reader.exchanges().then(
+    (e) => e.data.filter((x) => (x.trust_score ?? 0) >= MIN_EXCHANGE_TRUST).map((x) => x.id),
+    (e: unknown) => {
+      exchangeError = `exchanges: ${errorText(e)}`;
+      return null;
+    },
+  );
   await Promise.all(
     [...modeled].map(async (mint) => {
       const marketMint = marketMintOf(mint);
@@ -444,18 +544,37 @@ export async function gatherObservations(
         largest: null,
         owners: [],
         programs: [],
+        exchange: null,
+        categories: [],
         fetchedAt: now().toISOString(),
         errors: [],
       };
+      const exchange = (async () => {
+        const coin = await reader.coinByContract(NETWORK, marketMint);
+        if (!coin) return null;
+        obs.categories = coin.categories;
+        const [tickers, venues] = await Promise.all([reader.coinTickers(coin.id), trusted]);
+        return venues ? { tickers, trusted: venues } : null;
+      })();
+      const largestOnce = () => holderSlot(() => reader.getTokenLargestAccounts(marketMint));
       const [pools, supply, largest] = await Promise.allSettled([
         reader.onchainTokenPools(NETWORK, marketMint),
         reader.getTokenSupply(marketMint),
-        reader.getTokenLargestAccounts(marketMint),
+        // One more try for a throttled or timed-out call; a refusal by size is final.
+        largestOnce().catch((e: unknown) =>
+          TOO_WIDELY_HELD.test(errorText(e)) ? Promise.reject(e) : largestOnce(),
+        ),
       ]);
       if (pools.status === "fulfilled") obs.pools = pools.value;
       else obs.errors.push(`pools: ${errorText(pools.reason)}`);
       if (supply.status === "fulfilled") obs.supply = supply.value;
       else obs.errors.push(`supply: ${errorText(supply.reason)}`);
+      try {
+        obs.exchange = await exchange;
+        if (exchangeError) obs.errors.push(exchangeError);
+      } catch (e) {
+        obs.errors.push(`exchange depth: ${errorText(e)}`);
+      }
       if (largest.status === "fulfilled") {
         obs.largest = largest.value;
         try {

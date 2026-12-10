@@ -19,7 +19,7 @@ import {
   useAsync,
   useMeta,
 } from "../lib/data.ts";
-import { alphaLabel, pct, signedUsd, usd, usdCompact } from "../lib/format.ts";
+import { alphaLabel, pct, signedPct, signedUsd, usd, usdCompact } from "../lib/format.ts";
 import { go, linkTo, paths, useQuery } from "../lib/route.ts";
 import type { Analysis, Grid, ScenarioRun, Scenarios } from "../lib/schemas.ts";
 
@@ -173,6 +173,48 @@ function RiskView({ a, grid }: { a: Analysis; grid: Grid }) {
   );
 }
 
+/**
+ * The page in one sentence, built only from the numbers below it: what the shock looks like on
+ * its own, and what it becomes once wallets that share these holdings sell too.
+ */
+function Headline({ a, s }: { a: Analysis; s: Scenarios }) {
+  const start = s.startValueUsd;
+  const calm = s.results.find(
+    (r) => r.alpha === 0 && r.liquidityWithdrawal === s.grid.liquidityWithdrawal,
+  );
+  if (!calm || start <= 0) return null;
+  const alone = calm.endValueUsd / start - 1;
+  const worst = s.range.worstValueUsd / start - 1;
+  const sharers = new Set(a.exposure.links.flatMap((l) => l.sharedWallets.map((w) => w.owner)))
+    .size;
+  const origin = symbolOf(a, s.grid.origin);
+  // Under 5 points apart, holder reactions are not the story; say so rather than dramatise.
+  const contagion = alone - worst >= 0.05;
+  return (
+    <div className="k-headline">
+      <span className="k-eyebrow">In one line</span>
+      <p>
+        If {origin} falls {pct(s.grid.shock)} and nobody else reacts, this portfolio moves{" "}
+        <b>{signedPct(alone)}</b>.{" "}
+        {contagion ? (
+          <>
+            If wallets that also hold your other tokens sell into the drop, it reaches{" "}
+            <b className="loss">{signedPct(worst)}</b>
+            {sharers > 0 &&
+              `: ${sharers} large ${sharers === 1 ? "wallet holds" : "wallets hold"} two or more of your tokens`}
+            .
+          </>
+        ) : (
+          <>
+            Holder reactions barely change that (worst case <b>{signedPct(worst)}</b>): your
+            holdings share few large holders.
+          </>
+        )}
+      </p>
+    </div>
+  );
+}
+
 const gridKey = (g: Grid) => `${g.origin}|${g.shock}|${g.liquidityWithdrawal}`;
 
 function ScenarioView({ a, s, loading }: { a: Analysis; s: Scenarios; loading: boolean }) {
@@ -197,6 +239,8 @@ function ScenarioView({ a, s, loading }: { a: Analysis; s: Scenarios; loading: b
       className="k-grid"
       style={{ gap: 20, opacity: loading ? 0.6 : 1, transition: "opacity .15s" }}
     >
+      <Headline a={a} s={s} />
+
       <div className="k-stats">
         <Stat
           label="Modeled value today"

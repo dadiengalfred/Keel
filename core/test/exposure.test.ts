@@ -1,8 +1,15 @@
-import type { OnchainPool } from "@repo/providers";
+import type { OnchainPool, TokenLargestAccounts } from "@repo/providers";
 import { SYSTEM_PROGRAM } from "@repo/providers";
 import { describe, expect, it } from "vitest";
 import { engineAssets } from "../src/engine.ts";
-import { buildExposure, type HoldingObservation, MAX_MODELED } from "../src/exposure.ts";
+import {
+  buildExposure,
+  type ExposureReader,
+  exchangeDepthOf,
+  gatherObservations,
+  type HoldingObservation,
+  MAX_MODELED,
+} from "../src/exposure.ts";
 import type { Portfolio, Position } from "../src/wallet.ts";
 
 const ME = "MeWallet";
@@ -79,6 +86,8 @@ function obs(
     },
     owners: top.map(([address, owner]) => ({ address, owner })),
     programs: Object.entries(programs).map(([address, program]) => ({ address, program })),
+    exchange: null,
+    categories: [],
     fetchedAt: at,
     errors: [],
   };
@@ -203,6 +212,16 @@ describe("buildExposure", () => {
     expect(engine[1]?.holders).toEqual([{ owner: "whale", tokens: 10 }]);
   });
 
+  it("flags a holding CoinGecko lists as a stablecoin", () => {
+    const listed = (categories: string[]) =>
+      buildExposure(
+        portfolio([position("B", 300)]),
+        new Map([["B", { ...obs([pool("pB1", SOL, "B", 30_000)], [], {}), categories }]]),
+      ).holdings[0]?.isStablecoin;
+    expect(listed(["Stablecoins", "USD Stablecoin"])).toBe(true);
+    expect(listed(["Meme"])).toBe(false);
+  });
+
   it("marks a holding unmodeled when its pools are missing", () => {
     const only = buildExposure(portfolio([position("A", 500)]), new Map());
     expect(only.holdings[0]).toMatchObject({
@@ -215,5 +234,105 @@ describe("buildExposure", () => {
     const many = Array.from({ length: MAX_MODELED + 2 }, (_, i) => position(`M${i}`, 100 - i));
     const exp = buildExposure(portfolio(many), new Map());
     expect(exp.holdings.filter((h) => h.reason?.startsWith("Outside"))).toHaveLength(2);
+  });
+});
+
+describe("gatherObservations", () => {
+  const mints = ["M1", "M2", "M3", "M4", "M5", "M6"];
+  const reader = (largest: (mint: string) => Promise<TokenLargestAccounts>) => {
+    let active = 0;
+    let peak = 0;
+    const r: ExposureReader = {
+      onchainTokenPools: async () => ({ data: [], provenance: prov }),
+      getTokenSupply: async () => ({
+        context: { slot: 1 },
+        value: { amount: "100", decimals: 6 },
+      }),
+      getTokenLargestAccounts: async (mint) => {
+        active += 1;
+        peak = Math.max(peak, active);
+        await new Promise((res) => setTimeout(res, 5));
+        try {
+          return await largest(mint);
+        } finally {
+          active -= 1;
+        }
+      },
+      getTokenAccountOwners: async () => [],
+      getAccountPrograms: async () => [],
+      coinByContract: async () => null,
+      coinTickers: async () => ({ data: [], provenance: prov }),
+      exchanges: async () => ({ data: [], provenance: prov }),
+    };
+    return { r, peak: () => peak };
+  };
+  const ok: TokenLargestAccounts = { context: { slot: 1 }, value: [] };
+  const many = portfolio(mints.map((m) => position(m, 100)));
+
+  it("runs at most 3 holder lookups at once and retries a throttled one", async () => {
+    const calls = new Map<string, number>();
+    const { r, peak } = reader(async (mint) => {
+      calls.set(mint, (calls.get(mint) ?? 0) + 1);
+      if (mint === "M2" && calls.get(mint) === 1) throw new Error("helius timed out");
+      return ok;
+    });
+    const out = await gatherObservations(many, r);
+    expect(peak()).toBeLessThanOrEqual(3);
+    expect(calls.get("M2")).toBe(2);
+    expect(out.get("M2")?.largest).not.toBeNull();
+  });
+
+  it("does not retry a mint the RPC refuses by size, and says why", async () => {
+    const calls = new Map<string, number>();
+    const { r } = reader(async (mint) => {
+      calls.set(mint, (calls.get(mint) ?? 0) + 1);
+      if (mint === "M1") throw new Error("Too many accounts requested (10000000 pubkeys)");
+      return ok;
+    });
+    const out = await gatherObservations(many, r);
+    expect(calls.get("M1")).toBe(1);
+    const observed = out.get("M1");
+    expect(observed?.largest).toBeNull();
+    // The same refusal, as buildExposure sees it, on a holding that is otherwise modeled.
+    const refused = {
+      ...obs([pool("pB1", SOL, "B", 30_000)], [], {}),
+      largest: null,
+      errors: observed?.errors ?? [],
+    };
+    const e = buildExposure(portfolio([position("B", 300)]), new Map([["B", refused]]));
+    expect(e.holdings[0]?.status).toBe("modeled");
+    expect(e.holdings[0]?.holdersNote).toBe("Too widely held to list");
+  });
+});
+
+describe("exchangeDepthOf", () => {
+  const ticker = (venue: string, name: string, down: number | null, flags = {}) => ({
+    base: "AAA",
+    target: "USDT",
+    market: { identifier: venue, name },
+    cost_to_move_down_usd: down,
+    is_anomaly: false,
+    is_stale: false,
+    ...flags,
+  });
+
+  it("sums bids within 2% on trusted exchanges only, skipping flagged tickers", () => {
+    const depth = exchangeDepthOf({
+      trusted: ["binance", "gdax"],
+      tickers: {
+        provenance: prov,
+        data: [
+          ticker("binance", "Binance", 40_000),
+          ticker("binance", "Binance", 10_000),
+          ticker("gdax", "Coinbase Exchange", 80_000),
+          ticker("btcc", "BTCC", 2_500_000),
+          ticker("gdax", "Coinbase Exchange", 900_000, { is_anomaly: true }),
+          ticker("binance", "Binance", 70_000, { is_stale: true }),
+          ticker("gdax", "Coinbase Exchange", null),
+        ],
+      },
+    });
+    expect(depth).toEqual({ usd: 130_000, venues: ["Coinbase Exchange", "Binance"] });
+    expect(exchangeDepthOf(null)).toEqual({ usd: 0, venues: [] });
   });
 });

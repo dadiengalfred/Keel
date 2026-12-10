@@ -59,7 +59,13 @@ const Holding = z.object({
       sharePct: z.number(),
     }),
   ),
+  // Absent on analyses stored before exchange depth was modeled.
+  exchangeDepthUsd: z.number().default(0),
+  exchangeVenues: z.array(z.string()).default([]),
+  isStablecoin: z.boolean().default(false),
   holdersUnavailable: z.boolean(),
+  // Absent on analyses stored before it existed.
+  holdersNote: z.string().nullable().default(null),
   pairedWith: z.array(z.object({ mint: z.string(), sharePct: z.number() })),
   evidenceIds: z.array(z.string()),
 });

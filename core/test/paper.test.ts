@@ -17,10 +17,19 @@ const assets: EngineAsset[] = [
     symbol: "AAA",
     priceUsd: 1,
     liquidityUsd: 10_000_000,
+    exchangeDepthUsd: 0,
     userTokens: 1_000,
     holders: [],
   },
-  { mint: "B", symbol: "BBB", priceUsd: 2, liquidityUsd: 5_000_000, userTokens: 500, holders: [] },
+  {
+    mint: "B",
+    symbol: "BBB",
+    priceUsd: 2,
+    liquidityUsd: 5_000_000,
+    exchangeDepthUsd: 0,
+    userTokens: 500,
+    holders: [],
+  },
 ];
 const balances: Balance[] = [
   { mint: "A", symbol: "AAA", decimals: 6, raw: 1_000_000_000n },

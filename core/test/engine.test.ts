@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   type EngineAsset,
   EngineInputError,
+  exchangeEquivalentUsd,
   gridParams,
   mostDamagingOrigin,
   priceOf,
@@ -46,6 +47,7 @@ const assets = (): EngineAsset[] => [
     symbol: "AAA",
     priceUsd: 1,
     liquidityUsd: 200_000,
+    exchangeDepthUsd: 0,
     userTokens: 10_000,
     holders: [{ owner: W, tokens: 50_000 }],
   },
@@ -54,13 +56,22 @@ const assets = (): EngineAsset[] => [
     symbol: "BBB",
     priceUsd: 4,
     liquidityUsd: 80_000,
+    exchangeDepthUsd: 0,
     userTokens: 1_000,
     holders: [
       { owner: W, tokens: 8_000 },
       { owner: "only-b", tokens: 2_000 },
     ],
   },
-  { mint: "C", symbol: "CCC", priceUsd: 10, liquidityUsd: 1_000_000, userTokens: 100, holders: [] },
+  {
+    mint: "C",
+    symbol: "CCC",
+    priceUsd: 10,
+    liquidityUsd: 1_000_000,
+    exchangeDepthUsd: 0,
+    userTokens: 100,
+    holders: [],
+  },
 ];
 
 describe("runScenario", () => {
@@ -126,9 +137,59 @@ describe("mostDamagingOrigin", () => {
   });
 });
 
+describe("default origin", () => {
+  it("never picks a stablecoin while anything else is held", () => {
+    const stable: EngineAsset = {
+      mint: "U",
+      symbol: "USDX",
+      priceUsd: 1,
+      liquidityUsd: 50_000_000,
+      exchangeDepthUsd: 0,
+      isStablecoin: true,
+      // Big and widely held: a shock here would do the most damage, which is why it must be skipped.
+      userTokens: 5_000_000,
+      holders: [{ owner: W, tokens: 40_000_000 }],
+    };
+    const ranked = mostDamagingOrigin([...assets(), stable], 0.3, 0);
+    expect(ranked.map((r) => r.mint)).not.toContain("U");
+    expect(mostDamagingOrigin([stable], 0.3, 0).map((r) => r.mint)).toEqual(["U"]);
+  });
+});
+
 describe("gridParams", () => {
   it("covers every α with and without withdrawal", () => {
     expect(gridParams({ origin: "A", shock: 0.3, liquidityWithdrawal: 0.25 })).toHaveLength(8);
     expect(gridParams({ origin: "A", shock: 0.3, liquidityWithdrawal: 0 })).toHaveLength(4);
+  });
+});
+
+describe("exchange depth", () => {
+  it("sizes the equivalent pool so selling the measured bids moves the price exactly 2%", () => {
+    const pool = seedPool(exchangeEquivalentUsd(10_000), 3);
+    const before = pool.y;
+    shockPrice(pool, 0.02);
+    expect(before - pool.y).toBeCloseTo(10_000, 6);
+    expect(exchangeEquivalentUsd(0)).toBe(0);
+  });
+
+  it("absorbs holder selling that would otherwise empty a thin DEX pool", () => {
+    const thin: EngineAsset[] = [
+      {
+        mint: "T",
+        symbol: "THIN",
+        priceUsd: 1,
+        liquidityUsd: 100_000,
+        exchangeDepthUsd: 0,
+        userTokens: 1_000,
+        holders: [{ owner: "whale", tokens: 5_000_000 }],
+      },
+    ];
+    const deep = thin.map((a) => ({ ...a, exchangeDepthUsd: 200_000 }));
+    const params = { origin: "T", shock: 0.3, alpha: 0.3, liquidityWithdrawal: 0 };
+    const dexOnly = runScenario(thin, params);
+    const withBooks = runScenario(deep, params);
+    expect(dexOnly.byAsset[0]?.drawdown).toBeGreaterThan(0.9);
+    expect(withBooks.byAsset[0]?.drawdown).toBeLessThan(0.6);
+    expect(withBooks.byAsset[0]?.drawdown).toBeGreaterThan(0.3);
   });
 });

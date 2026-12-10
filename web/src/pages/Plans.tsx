@@ -195,6 +195,8 @@ function PlansView({ a, grid, applied }: { a: Analysis; grid: Grid; applied: Pol
             />
           </div>
 
+          {best?.kind === "hold" && <WhyHold candidates={ordered} />}
+
           <Explain
             key={`${gridQuery(grid)}&${policyQuery(applied)}`}
             analysisId={a.id}
@@ -218,6 +220,33 @@ function PlansView({ a, grid, applied }: { a: Analysis; grid: Grid; applied: Pol
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * When holding ranks first, say whether that is because no exit helps or because the exits that
+ * help break the user's limits, so "Hold" reads as a finding rather than a blank result.
+ */
+function WhyHold({ candidates }: { candidates: Candidate[] }) {
+  const strongest = candidates
+    .filter((c) => c.kind === "exit" && c.rejected.length > 0 && c.vsHoldWorstUsd > 0.5)
+    .sort((x, y) => y.vsHoldWorstUsd - x.vsHoldWorstUsd)[0];
+  return (
+    <Note tone="model">
+      {strongest ? (
+        <span>
+          <b>Holding ranks first because every exit that would help breaks one of your limits.</b>{" "}
+          The strongest, {strongest.label}, would improve the worst case by{" "}
+          {signedUsd(strongest.vsHoldWorstUsd)}, but: {strongest.rejected[0]}. Loosen that limit
+          above to see it ranked.
+        </span>
+      ) : (
+        <span>
+          <b>Holding ranks first because no exit improves the worst case here:</b> in these
+          scenarios, selling costs more in fees and price impact than it saves.
+        </span>
+      )}
+    </Note>
   );
 }
 
@@ -546,6 +575,19 @@ function LegQuote({
             impact {quote.priceImpactPct.toFixed(2)}% · via{" "}
             {[...new Set(quote.route.map((r) => r.label))].slice(0, 4).join(" → ")}
           </span>
+          <a
+            className="k-btn"
+            href={jupiterSwapUrl(leg.mint)}
+            target="_blank"
+            rel="noreferrer"
+            style={{ justifySelf: "start", margin: "6px 0" }}
+          >
+            Review this sale in Jupiter ↗
+          </a>
+          <span>
+            Opens Jupiter with {leg.symbol} → USDC selected. You enter the amount and sign in your
+            own wallet; Keel never sees your keys.
+          </span>
           <span>
             Quoted {time(quote.fetchedAt)}
             {quote.contextSlot ? ` · slot ${quote.contextSlot.toLocaleString()}` : ""} · preview
@@ -555,4 +597,13 @@ function LegQuote({
       )}
     </div>
   );
+}
+
+const USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+const WSOL_MINT = "So11111111111111111111111111111111111111112";
+
+/** Jupiter's swap page with the pair preselected; Jupiter swaps native SOL through its wrapped mint. */
+function jupiterSwapUrl(mint: string): string {
+  const sell = mint === "native-sol" ? WSOL_MINT : mint;
+  return `https://jup.ag/swap?${new URLSearchParams({ sell, buy: USDC_MINT })}`;
 }

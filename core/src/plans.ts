@@ -7,6 +7,7 @@ import {
   type EngineAsset,
   type GridParams,
   gridParams,
+  marketLiquidityUsd,
   type Pool,
   priceOf,
   runScenario,
@@ -114,16 +115,20 @@ function evaluate(
 }
 
 function execute(assets: EngineAsset[], plan: { mint: string; fraction: number }[]) {
-  const pools = new Map(assets.map((a) => [a.mint, seedPool(a.liquidityUsd, a.priceUsd)]));
+  // The market reacts with its full depth, but the user's swap fills on-chain: DEX pools only.
+  const pools = new Map(assets.map((a) => [a.mint, seedPool(marketLiquidityUsd(a), a.priceUsd)]));
+  const dex = new Map(assets.map((a) => [a.mint, seedPool(a.liquidityUsd, a.priceUsd)]));
   const userTokens = new Map(assets.map((a) => [a.mint, a.userTokens]));
   const legs: Leg[] = [];
   for (const step of plan) {
     const asset = assets.find((a) => a.mint === step.mint);
     const pool = pools.get(step.mint);
-    if (!asset || !pool) continue;
+    const fill = dex.get(step.mint);
+    if (!asset || !pool || !fill) continue;
     const tokens = asset.userTokens * step.fraction;
     const markUsd = tokens * priceOf(pool);
-    const proceedsUsd = sell(pool, tokens);
+    sell(pool, tokens);
+    const proceedsUsd = sell(fill, tokens);
     userTokens.set(step.mint, (userTokens.get(step.mint) ?? 0) - tokens);
     legs.push({
       mint: asset.mint,

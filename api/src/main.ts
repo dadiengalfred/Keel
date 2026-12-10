@@ -3,7 +3,7 @@ import { buildExposure, gatherObservations, reconstructWallet } from "@keel/core
 import { createSupabaseAuth } from "@repo/auth";
 import { createDb } from "@repo/db";
 import { createLlm } from "@repo/llm";
-import { CoinGeckoClient, HeliusClient } from "@repo/providers";
+import { CoinGeckoClient, type CoinRef, HeliusClient } from "@repo/providers";
 import {
   coingeckoEnvSchema,
   createLogger,
@@ -73,6 +73,11 @@ const llm = llmEnv.success
   : null;
 if (!llm) logger.warn("LLM_* not set: explanations are disabled");
 const sql = createDb(env.DATABASE_URL, { max: 3 });
+const now = () => Date.now();
+// Trust scores change rarely, coin ids and categories almost never; both are re-fetched on restart.
+const EXCHANGES_TTL_MS = 6 * 60 * 60 * 1000;
+let exchanges: { at: number; pending: ReturnType<CoinGeckoClient["exchanges"]> } | null = null;
+const coins = new Map<string, CoinRef | null>();
 const coingecko = new CoinGeckoClient(env);
 const helius = new HeliusClient(env);
 
@@ -94,6 +99,23 @@ const app = await buildApp({
       getTokenSupply: (mint) => helius.getTokenSupply(mint),
       getTokenAccountOwners: (addresses) => helius.getTokenAccountOwners(addresses),
       getAccountPrograms: (addresses) => helius.getAccountPrograms(addresses),
+      coinByContract: async (network, address) => {
+        const key = `${network}:${address}`;
+        if (!coins.has(key)) coins.set(key, await coingecko.coinByContract(network, address));
+        return coins.get(key) ?? null;
+      },
+      coinTickers: (id) => coingecko.coinTickers(id),
+      exchanges: () => {
+        if (!exchanges || now() - exchanges.at > EXCHANGES_TTL_MS) {
+          const pending = coingecko.exchanges();
+          exchanges = { at: now(), pending };
+          // A failed fetch is not kept, so the next analysis asks again.
+          pending.catch(() => {
+            if (exchanges?.pending === pending) exchanges = null;
+          });
+        }
+        return exchanges.pending;
+      },
     });
     return { portfolio, exposure: buildExposure(portfolio, observations) };
   },

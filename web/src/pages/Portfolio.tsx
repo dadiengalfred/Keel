@@ -325,10 +325,19 @@ function HoldingsTable({
                   : undefined
               }
             >
-              Trusted liquidity
+              DEX liquidity
             </th>
-            <th className="right" title="Your value divided by the liquidity you would sell into">
-              Size vs liquidity
+            <th
+              className="right"
+              title="Bids within 2% of the price on exchanges CoinGecko rates 9/10 or higher"
+            >
+              Exchange depth ±2%
+            </th>
+            <th
+              className="right"
+              title="Your value divided by the DEX liquidity an on-chain sale would fill against"
+            >
+              Size vs DEX liquidity
             </th>
             <th style={{ width: 180 }}>Top holders</th>
           </tr>
@@ -355,6 +364,12 @@ function HoldingsTable({
                   <td className="right num">{usdCompact(h.valueUsd)}</td>
                   <td className="right num">{usdCompact(h.liquidityUsd)}</td>
                   <td
+                    className="right num"
+                    title={h.exchangeVenues.length > 0 ? h.exchangeVenues.join(", ") : undefined}
+                  >
+                    {h.exchangeDepthUsd > 0 ? usdCompact(h.exchangeDepthUsd) : "—"}
+                  </td>
+                  <td
                     className={`right num ${ratio !== null && ratio > 0.5 ? "loss" : ratio !== null && ratio > 0.1 ? "warn" : ""}`}
                   >
                     {ratio === null
@@ -365,7 +380,7 @@ function HoldingsTable({
                   </td>
                   <td>
                     {h.holdersUnavailable ? (
-                      <span className="dim">unavailable</span>
+                      <span className="dim">{h.holdersNote ?? "Not available"}</span>
                     ) : (
                       <>
                         <div className="k-stack">
@@ -387,7 +402,7 @@ function HoldingsTable({
                 </tr>
                 {isOpen && (
                   <tr>
-                    <td colSpan={7} style={{ background: "var(--panel-2)" }}>
+                    <td colSpan={8} style={{ background: "var(--panel-2)" }}>
                       <HoldingDetail a={a} h={h} />
                     </td>
                   </tr>
@@ -495,9 +510,15 @@ function SelectionPanel(props: {
           <dl className="k-kv">
             <dt>Value held</dt>
             <dd>{usd(h.valueUsd)}</dd>
-            <dt>Trusted liquidity</dt>
+            <dt>DEX liquidity</dt>
             <dd>{usd(h.liquidityUsd)}</dd>
-            <dt>Your size vs that liquidity</dt>
+            <dt>Exchange bids within 2%</dt>
+            <dd>
+              {h.exchangeDepthUsd > 0
+                ? `${usd(h.exchangeDepthUsd)} on ${h.exchangeVenues.length} exchange${h.exchangeVenues.length === 1 ? "" : "s"}`
+                : "None counted"}
+            </dd>
+            <dt>Your size vs DEX liquidity</dt>
             <dd className={ratio !== null && ratio > 0.5 ? "loss" : undefined}>
               {ratio === null ? "—" : `${ratio.toFixed(2)}×`}
             </dd>

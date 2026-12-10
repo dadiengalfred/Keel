@@ -3,13 +3,31 @@
  * from observed DEX liquidity. Everything here is conditional modeling under stated assumptions:
  * outputs are "what would happen if", never forecasts.
  */
-import { type Exposure, MAX_POOL_PRICE_DEVIATION, REFERENCE_MINTS } from "./exposure.ts";
+import {
+  type Exposure,
+  MAX_POOL_PRICE_DEVIATION,
+  MIN_EXCHANGE_TRUST,
+  REFERENCE_MINTS,
+} from "./exposure.ts";
 import { formatUnits } from "./units.ts";
 
-export const ENGINE_MODEL = "keel-aftershock-cp-v1";
+export const ENGINE_MODEL = "keel-aftershock-cp-v2";
 export const SWAP_FEE = 0.003;
 export const MAX_ROUNDS = 5;
 export const ALPHA_GRID = [0, 0.1, 0.3, 0.6] as const;
+/** The price move CoinGecko measures order-book depth over. */
+export const EXCHANGE_DEPTH_MOVE = 0.02;
+/**
+ * Total reserve (both sides, USD) of the constant-product pool in which selling the measured
+ * depth moves the price by exactly EXCHANGE_DEPTH_MOVE: the quote side falls by depth when the
+ * price falls 2%, so quote = depth / (1 − √0.98), and the pool holds twice that.
+ */
+export const exchangeEquivalentUsd = (depthUsd: number): number =>
+  depthUsd > 0 ? (2 * depthUsd) / (1 - Math.sqrt(1 - EXCHANGE_DEPTH_MOVE)) : 0;
+/** Market depth the cascade trades against: trusted DEX pools plus exchange order books. */
+export const marketLiquidityUsd = (a: Pick<EngineAsset, "liquidityUsd" | "exchangeDepthUsd">) =>
+  a.liquidityUsd + exchangeEquivalentUsd(a.exchangeDepthUsd);
+
 /** Below this, a holder's extra drawdown is treated as no new stress (stops the cascade). */
 const EPSILON = 1e-6;
 
@@ -19,7 +37,9 @@ const REFERENCE_SYMBOLS = Object.values(REFERENCE_MINTS);
 // Built from the constants the engine runs on, so the printed assumptions cannot drift from the code.
 export const ENGINE_ASSUMPTIONS: readonly string[] = [
   `Each asset's DEX liquidity is treated as one constant-product pool with half its reserve on each side, priced in USD, with a ${pctOf(SWAP_FEE)} swap fee.`,
-  `Only DEX pools paired with ${REFERENCE_SYMBOLS.slice(0, -1).join(", ")} or ${REFERENCE_SYMBOLS.at(-1)} count as liquidity, and only when the pool prices the asset within ${pctOf(MAX_POOL_PRICE_DEVIATION)} of its CoinGecko price. Centralised exchange order books are not modeled, so price impact is overstated for assets that trade mostly on them.`,
+  `Only DEX pools paired with ${REFERENCE_SYMBOLS.slice(0, -1).join(", ")} or ${REFERENCE_SYMBOLS.at(-1)} count as DEX liquidity, and only when the pool prices the asset within ${pctOf(MAX_POOL_PRICE_DEVIATION)} of its CoinGecko price.`,
+  `Centralised exchange order books are added as one more constant-product pool, sized so that selling the bids CoinGecko reports within ${pctOf(EXCHANGE_DEPTH_MOVE)} of the price moves it exactly ${pctOf(EXCHANGE_DEPTH_MOVE)}. Only exchanges CoinGecko rates ${MIN_EXCHANGE_TRUST}/10 or higher count, without anomalous or stale tickers. A constant-product curve keeps adding depth further from the price, which real order books may not.`,
+  "Your own exits are costed against DEX pools only, as an on-chain swap would be; their effect on the market price uses the full depth.",
   "Round 0 removes the chosen share of liquidity from every pool, then an external seller pushes the origin asset's price down by the chosen shock.",
   `In each later round, every wallet among an asset's top holders sells α × (its new drawdown) of each modeled asset it holds, where its drawdown is the worst price fall across the assets it holds. α runs over ${ALPHA_GRID.join(", ")}.`,
   "Only wallets are modeled as sellers. Pools, vaults and other program-owned accounts never sell; neither does the analysed wallet itself.",
@@ -74,7 +94,12 @@ export interface EngineAsset {
   mint: string;
   symbol: string;
   priceUsd: number;
+  /** Trusted DEX liquidity, USD. */
   liquidityUsd: number;
+  /** Bids within 2% on trusted exchanges, USD; 0 when none are counted. */
+  exchangeDepthUsd: number;
+  /** A stablecoin is never picked as the default shock; it can still be chosen (a depeg). */
+  isStablecoin?: boolean;
   /** The analysed wallet's balance, in tokens. */
   userTokens: number;
   /** Wallet holders that may respond, with balances in tokens. */
@@ -145,7 +170,7 @@ export function runScenario(
   const pools = new Map<string, Pool>();
   for (const a of assets) {
     const from = start?.pools.get(a.mint);
-    pools.set(a.mint, from ? { ...from } : seedPool(a.liquidityUsd, a.priceUsd));
+    pools.set(a.mint, from ? { ...from } : seedPool(marketLiquidityUsd(a), a.priceUsd));
   }
   const pool = (mint: string): Pool => {
     const found = pools.get(mint);
@@ -241,6 +266,7 @@ export interface GridParams {
 /**
  * The holding whose shock does the most modeled damage to the whole portfolio, under the
  * harshest grid point. This is the default origin: "where is this portfolio most fragile?"
+ * Stablecoins are left out unless the portfolio holds nothing else.
  */
 export function mostDamagingOrigin(
   assets: EngineAsset[],
@@ -248,7 +274,9 @@ export function mostDamagingOrigin(
   liquidityWithdrawal: number,
 ): { mint: string; endValueUsd: number }[] {
   const alpha = Math.max(...ALPHA_GRID);
-  return assets
+  // A 30% crash of a stablecoin is a depeg, not market stress: offer it only if nothing else is held.
+  const volatile = assets.filter((a) => !a.isStablecoin);
+  return (volatile.length > 0 ? volatile : assets)
     .map((a) => ({
       mint: a.mint,
       endValueUsd: runScenario(assets, { origin: a.mint, shock, alpha, liquidityWithdrawal })
@@ -282,6 +310,8 @@ export function engineAssets(exposure: Exposure): EngineAsset[] {
       symbol: h.symbol,
       priceUsd: h.priceUsd ?? 0,
       liquidityUsd: h.liquidityUsd,
+      exchangeDepthUsd: h.exchangeDepthUsd,
+      isStablecoin: h.isStablecoin,
       userTokens: tokensOf(h.amountRaw, h.decimals),
       holders: h.holders
         .filter((x) => x.kind === "wallet")

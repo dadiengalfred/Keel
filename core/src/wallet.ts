@@ -156,10 +156,22 @@ export async function reconstructWallet(
   };
 
   const positions: Position[] = [];
-  if (sol.lamports > 0n) {
-    positions.push(position(NATIVE_SOL, sol.lamports, SOL_DECIMALS, 0, "native", WSOL_MINT));
+  // Wrapped SOL is the same market as native SOL: one position, or the model would count SOL's
+  // pools and holders twice.
+  const wrapped = holdings.get(WSOL_MINT);
+  if (sol.lamports > 0n || wrapped) {
+    const merged = position(
+      NATIVE_SOL,
+      sol.lamports + (wrapped?.raw ?? 0n),
+      SOL_DECIMALS,
+      wrapped?.count ?? 0,
+      "native",
+      WSOL_MINT,
+    );
+    positions.push(wrapped ? { ...merged, name: "Solana (native + wrapped)" } : merged);
   }
   for (const [mint, h] of holdings) {
+    if (mint === WSOL_MINT) continue;
     positions.push(position(mint, h.raw, h.decimals, h.count, h.program, mint));
   }
   positions.sort(byValue);

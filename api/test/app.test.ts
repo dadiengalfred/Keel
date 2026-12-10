@@ -94,6 +94,8 @@ function obs(mint: string, price: number, reserve: number, whale: string): Holdi
     owners: [{ address: `acct-${mint}`, owner: "whale" }],
     programs: [{ address: "whale", program: SYSTEM_PROGRAM }],
     fetchedAt: at,
+    exchange: null,
+    categories: [],
     errors: [],
   };
 }

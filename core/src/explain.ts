@@ -93,7 +93,7 @@ export function buildFacts(input: ExplainInput): Fact[] {
     );
     if (asset && asset.liquidityUsd > 0) {
       out.push(
-        `${sym(b.mint)} has ${compact(asset.liquidityUsd)} of trusted DEX liquidity, while this wallet holds ${compact(b.startValueUsd)} of it.`,
+        `${sym(b.mint)} has ${compact(asset.liquidityUsd)} of trusted DEX liquidity${asset.exchangeDepthUsd > 0 ? ` and ${compact(asset.exchangeDepthUsd)} of exchange bids within 2% of the price` : " and no exchange order books counted"}, while this wallet holds ${compact(b.startValueUsd)} of it.`,
       );
     }
   }

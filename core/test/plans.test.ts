@@ -8,6 +8,7 @@ const assets: EngineAsset[] = [
     symbol: "AAA",
     priceUsd: 1,
     liquidityUsd: 2_000_000,
+    exchangeDepthUsd: 0,
     userTokens: 20_000,
     holders: [{ owner: "w", tokens: 300_000 }],
   },
@@ -16,6 +17,7 @@ const assets: EngineAsset[] = [
     symbol: "BBB",
     priceUsd: 2,
     liquidityUsd: 40_000,
+    exchangeDepthUsd: 0,
     userTokens: 10_000,
     holders: [{ owner: "w", tokens: 6_000 }],
   },
@@ -50,6 +52,20 @@ describe("comparePlans", () => {
     const exits = strict.candidates.filter((c) => c.kind === "exit");
     expect(exits.every((c) => c.rejected.some((r) => r.startsWith("Turnover")))).toBe(true);
     expect(strict.candidates.find((c) => c.id === "hold")?.rank).toBe(1);
+  });
+
+  it("costs the user's own sale on DEX pools only, whatever the exchange depth", () => {
+    const deepReport = comparePlans(
+      assets.map((x) => ({ ...x, exchangeDepthUsd: 5_000_000 })),
+      grid,
+    );
+    // Candidates depend on modeled stress, so compare a plan both runs contain.
+    const shared = report.candidates.find(
+      (c) => c.kind === "exit" && deepReport.candidates.some((d) => d.label === c.label),
+    );
+    const twin = deepReport.candidates.find((d) => d.label === shared?.label);
+    expect(shared).toBeDefined();
+    expect(twin?.legs.map((l) => l.proceedsUsd)).toEqual(shared?.legs.map((l) => l.proceedsUsd));
   });
 
   it("respects an allow-list", () => {

@@ -10,6 +10,7 @@ import {
   type ExposureReader,
   engineAssets,
   gatherObservations,
+  mostDamagingOrigin,
   reconstructWallet,
 } from "../src/index.ts";
 
@@ -23,6 +24,9 @@ const reader: ExposureReader = {
   getTokenSupply: (m) => helius.getTokenSupply(m),
   getTokenAccountOwners: (a) => helius.getTokenAccountOwners(a),
   getAccountPrograms: (a) => helius.getAccountPrograms(a),
+  coinByContract: (n, a) => coingecko.coinByContract(n, a),
+  coinTickers: (id) => coingecko.coinTickers(id),
+  exchanges: () => coingecko.exchanges(),
 };
 
 const usd = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
@@ -70,7 +74,9 @@ for (const l of exposure.links) {
 for (const ev of exposure.evidence.slice(0, 5)) console.log(`  ${ev.id} ${ev.text}`);
 
 const assets = engineAssets(exposure);
-const origin = assets[0];
+// Same default origin as the API: the holding whose shock does the most damage.
+const originMint = mostDamagingOrigin(assets, 0.3, 0.25)[0]?.mint;
+const origin = assets.find((a) => a.mint === originMint);
 if (origin) {
   t = Date.now();
   const report = comparePlans(assets, {

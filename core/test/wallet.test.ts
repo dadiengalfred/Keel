@@ -138,6 +138,32 @@ describe("reconstructWallet", () => {
     expect(p.provenance.every((x) => !x.isFixture)).toBe(true);
   });
 
+  it("folds wrapped SOL into the native SOL position: one market, one holding", async () => {
+    const d = deps({
+      lamports: 2_000_000_000n,
+      spl: [account(WSOL_MINT, "500000000", 9)],
+      priced: [token(WSOL_MINT, "SOL", "150")],
+    });
+    const p = await reconstructWallet(OWNER, d);
+    expect(p.positions).toHaveLength(1);
+    expect(p.positions[0]).toMatchObject({
+      mint: NATIVE_SOL,
+      amount: "2.5",
+      valueUsd: 375,
+      tokenAccounts: 1,
+      name: "Solana (native + wrapped)",
+    });
+    // Wrapped SOL with no lamports is still SOL.
+    const onlyWrapped = await reconstructWallet(
+      OWNER,
+      deps({
+        spl: [account(WSOL_MINT, "1000000000", 9)],
+        priced: [token(WSOL_MINT, "SOL", "150")],
+      }),
+    );
+    expect(onlyWrapped.positions.map((x) => x.mint)).toEqual([NATIVE_SOL]);
+  });
+
   it("prices in batches of 30", async () => {
     const mints = Array.from({ length: 45 }, (_, i) => `Mint${i}x`.padEnd(43, "z"));
     const d = deps({ spl: mints.map((m) => account(m, "1")) });

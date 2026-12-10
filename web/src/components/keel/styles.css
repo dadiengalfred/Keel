@@ -880,3 +880,20 @@ details.k-details[open] > summary::before {
 .k-explain-facts li.hot {
   color: var(--text);
 }
+
+.k-headline {
+  display: grid;
+  gap: 6px;
+  padding: 16px 18px;
+  background: var(--panel);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r);
+}
+.k-headline p {
+  font-size: 18px;
+  line-height: 1.45;
+  color: var(--text);
+}
+.k-headline .loss {
+  color: var(--loss);
+}

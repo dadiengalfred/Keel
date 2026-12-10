@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ErrorState, Panel, Stat } from "../components/keel/kit.tsx";
 import { loadRecent, useMeta } from "../lib/data.ts";
 import { ago, pct, short, usdCompact } from "../lib/format.ts";
-import { linkTo, paths } from "../lib/route.ts";
+import { go, linkTo, paths } from "../lib/route.ts";
 import type { Analysis } from "../lib/schemas.ts";
 
 const STEPS = [
@@ -24,6 +24,9 @@ const STEPS = [
   ],
 ] as const;
 
+/** Older saved example analyses are re-run instead of opened, so the dashboard never shows stale data. */
+const SAVED_EXAMPLE_MS = 24 * 3600_000;
+
 export default function Overview(props: {
   analyse: (owner: string) => void;
   analysing: boolean;
@@ -33,6 +36,7 @@ export default function Overview(props: {
   const [owner, setOwner] = useState("");
   const recent = loadRecent();
   const examples = useMeta().data?.examples ?? [];
+  const now = Date.now();
   const a = props.current;
 
   return (
@@ -85,14 +89,20 @@ export default function Overview(props: {
                 type="button"
                 key={ex.owner}
                 className="k-chip"
-                onClick={() => props.analyse(ex.owner)}
+                onClick={() => {
+                  // A recent saved analysis opens instantly; re-reading the chain takes about a minute.
+                  const saved =
+                    ex.latest && now - Date.parse(ex.latest.createdAt) < SAVED_EXAMPLE_MS;
+                  if (ex.latest && saved) go(paths.portfolio(ex.latest.id));
+                  else props.analyse(ex.owner);
+                }}
                 disabled={props.analysing}
                 title={ex.owner}
               >
                 <span className="num">{short(ex.owner)}</span>
                 <span className="dim">
                   {ex.latest
-                    ? `${ex.latest.modeledCount} modeled · ${usdCompact(ex.latest.knownValueUsd)} · ${ex.latest.links} links`
+                    ? `${ex.latest.modeledCount} modeled · ${usdCompact(ex.latest.knownValueUsd)} · ${ex.latest.links} links · ${ago(ex.latest.createdAt, now)}`
                     : "Not analysed yet"}
                 </span>
               </button>

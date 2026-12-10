@@ -68,7 +68,10 @@ const Holding = z.object({
   holders: z.array(
     z.object({ owner: z.string(), kind: OwnerKind, amountRaw: z.string(), sharePct: z.number() }),
   ),
+  exchangeDepthUsd: z.number().default(0),
+  exchangeVenues: z.array(z.string()).default([]),
   holdersUnavailable: z.boolean(),
+  holdersNote: z.string().nullable().default(null),
   pairedWith: z.array(z.object({ mint: z.string(), sharePct: z.number() })),
   evidenceIds: z.array(z.string()),
 });
