@@ -135,6 +135,8 @@ const Recent = z.object({
 });
 export type Recent = z.infer<typeof Recent>;
 const RECENT_KEY = "keel.recent";
+/** Enough to keep a working session's wallets in view without the panel growing without bound. */
+const RECENT_MAX = 12;
 
 export function loadRecent(): Recent[] {
   try {
@@ -153,7 +155,7 @@ function saveRecent(a: Analysis) {
     modeledCount: a.exposure.coverage.modeledCount,
     at: a.createdAt,
   };
-  const next = [entry, ...loadRecent().filter((r) => r.owner !== a.owner)].slice(0, 6);
+  const next = [entry, ...loadRecent().filter((r) => r.owner !== a.owner)].slice(0, RECENT_MAX);
   localStorage.setItem(RECENT_KEY, JSON.stringify(next));
 }
 
