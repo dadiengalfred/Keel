@@ -1,7 +1,8 @@
-# Keel's backend workspace. The shared backend packages (http, providers, runtime, db, ...) live in
-# ../../packages and are linked in, so Keel runs on the same backend as Nexus.
+# Keel's backend workspace. Everything the API needs is in this repository: lib/ holds the HTTP
+# client, the CoinGecko and Helius clients, env/logging, database, sign-in and LLM packages.
 # web/ is deliberately outside: it installs on its own so Vercel can build it from this repo alone.
 packages:
+  - "lib/*"
   - "core"
   - "api"
 

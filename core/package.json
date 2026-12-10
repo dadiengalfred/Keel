@@ -12,9 +12,9 @@
     "smoke": "tsx scripts/smoke.ts"
   },
   "dependencies": {
-    "@repo/contracts": "link:../../../packages/contracts",
-    "@repo/providers": "link:../../../packages/providers",
+    "@repo/contracts": "workspace:*",
+    "@repo/providers": "workspace:*",
     "zod": "^4.6.7",
-    "@repo/runtime": "link:../../../packages/runtime"
+    "@repo/runtime": "workspace:*"
   }
 }

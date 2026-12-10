@@ -53,12 +53,10 @@ cannot see in a wallet app, and to size a response with real execution costs.
 
 ## Screenshots
 
-> _Add 2 to 4 images to `docs/screenshots/` with these names, or change the paths below._
-
-|                                                                                                |                                                                          |
-| ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| ![Portfolio: holdings, coverage and hidden connections](docs/screenshots/portfolio.png)        | ![Stress: one holding breaks, wave by wave](docs/screenshots/stress.png) |
-| ![Response: plans compared with real costs and a Jupiter quote](docs/screenshots/response.png) | ![Paper: the executed plan's ledger](docs/screenshots/paper.png)         |
+|                                                                                 |                                                                          |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| ![Exposure: hidden connections between holdings](docs/screenshots/exposure.png) | ![Stress: one holding breaks, wave by wave](docs/screenshots/stress.png) |
+| ![Response lab: plans compared against your limits](docs/screenshots/plans.png) | ![Landing page](docs/screenshots/landing.png)                            |
 
 ## Workflow
 
@@ -159,10 +157,11 @@ Keel only reads. It never asks for a signature or builds a transaction.
 
 Everything in this repository was built from 1 Dec 2026 onwards (first commit 9 Dec).
 
-**Shared with our other entries, and not part of this entry's claim:** the backend packages in the
-[Nexus-Agent monorepo](https://github.com/dadiengalfred/Nexus-Agent) (`packages/http`,
-`packages/providers`, `packages/runtime`, `packages/db`, `packages/auth`, `packages/llm`): the HTTP
-client, the CoinGecko and Helius clients, sign-in and the LLM client.
+**Reused from our other project, and not part of this entry's claim:** `lib/` holds general
+plumbing copied from our [Nexus-Agent](https://github.com/dadiengalfred/Nexus-Agent) repository:
+the HTTP client (timeouts, retries, rate limits), the CoinGecko and Helius clients, env/logging,
+the database connection, sign-in and the LLM client. It is copied in so this repository installs
+and runs on its own.
 
 **New in Keel (this entry):** wallet reconstruction, dependency exposure and its evidence graph, the
 stress engine, plans and policy checks, Jupiter comparison, paper accounts with an exact ledger,
@@ -183,27 +182,17 @@ chain data in the UI shows its source and fetch time.
 ## Layout
 
 ```
-core/   engine, exposure, plans, paper ledger, hashing (pure TypeScript, tested)
-api/    Fastify API: analyses, scenarios, plans, quotes, paper accounts
-web/    Vite + React app (standalone install, deploys on its own)
+core/       engine, exposure, plans, paper ledger, hashing (pure TypeScript, tested)
+api/        Fastify API: analyses, scenarios, plans, quotes, paper accounts
+web/        Vite + React app (standalone install, deploys on its own)
+lib/        shared plumbing: http, providers (CoinGecko, Helius), runtime, db, auth, llm, contracts
+supabase/   local Supabase config and the migration that creates Keel's tables
+Dockerfile  API image (build from this folder)
 ```
 
-`core` and `api` run on a shared backend alongside other services and link its shared packages
-(HTTP client, providers, runtime, auth, database). `web` depends on nothing outside its folder.
+Everything the API needs is in this repository.
 
 ## Running locally
-
-Keel's API uses the shared backend packages, so it runs inside the Nexus-Agent monorepo. The
-folders must sit like this:
-
-```
-Nexus-Agent/                  ← github.com/dadiengalfred/Nexus-Agent
-├── packages/                 ← shared HTTP client, CoinGecko + Helius clients, runtime, db, auth
-├── supabase/migrations/      ← database tables, Keel's included
-├── .env                      ← your keys (copied from .env.example)
-└── products/
-    └── keel/                 ← this repository
-```
 
 **You need:** Node.js 24+, pnpm (`npm install -g pnpm`), Docker (for the local database), a
 CoinGecko API key (a free Demo key works) and a Helius API key (the free tier works).
@@ -211,36 +200,34 @@ CoinGecko API key (a free Demo key works) and a Helius API key (the free tier wo
 **1. Get the code and install.**
 
 ```bash
-git clone https://github.com/dadiengalfred/Nexus-Agent.git
+git clone https://github.com/dadiengalfred/Keel.git
 ```
 ```bash
-cd Nexus-Agent && pnpm install
-```
-```bash
-git clone https://github.com/dadiengalfred/Keel.git products/keel
-```
-```bash
-cd products/keel && pnpm install
+cd Keel && pnpm install && pnpm --dir web install
 ```
 
-**2. Add your keys.** Keel reads the `.env` file at the **root** of the monorepo.
-`products/keel/.env.example` lists every setting Keel reads, with its default. You need
-`COINGECKO_API_KEY`, `HELIUS_API_KEY`, `DATABASE_URL`, `SUPABASE_URL` and
-`SUPABASE_PUBLISHABLE_KEY`; the `LLM_*` settings are optional (they turn on the written
-explanations).
+**2. Add your keys.**
 
 ```bash
-cp ../../.env.example ../../.env
+cp .env.example .env
 ```
 
-**3. Start the database.** From the monorepo root, start local Supabase (Docker) and create the
-tables, then copy the `DATABASE_URL`, `SUPABASE_URL` and publishable key it prints into `.env`:
+Fill in `COINGECKO_API_KEY`, `HELIUS_API_KEY`, `DATABASE_URL`, `SUPABASE_URL` and
+`SUPABASE_PUBLISHABLE_KEY`. The `LLM_*` settings are optional (they turn on the written
+explanations). Every setting is explained in the file.
+
+**3. Start the database.** This starts a local Supabase in Docker and creates Keel's tables from
+`supabase/migrations/`. Copy the `DATABASE_URL`, `SUPABASE_URL` and publishable key it prints into
+`.env`.
 
 ```bash
-cd ../.. && pnpm exec supabase start && pnpm exec supabase db reset
+pnpm exec supabase start
+```
+```bash
+pnpm exec supabase db reset
 ```
 
-**4. Run.** From `products/keel`. First the checks (lint, typecheck and tests; no network calls):
+**4. Run.** First the checks (lint, typecheck and tests; no network calls):
 
 ```bash
 pnpm check
@@ -252,17 +239,30 @@ Then the API on http://127.0.0.1:4100:
 pnpm --filter @keel/api dev
 ```
 
-Then, in a second terminal from `products/keel`, the web app on http://127.0.0.1:3100:
+Then, in a second terminal, the web app on http://127.0.0.1:3100:
 
 ```bash
-cd web && pnpm install && pnpm dev
+pnpm --dir web dev
 ```
 
 The web app reads `VITE_KEEL_API_BASE` (default `http://127.0.0.1:4100`).
 
-**Deploy:** the API image builds from the monorepo root (`docker build -f products/keel/Dockerfile .`).
-The web app in `web/` deploys to Vercel on its own: set the root directory to `web` and
-`VITE_KEEL_API_BASE` to your API's URL.
+**Where each part runs:**
+
+| Part               | Runs on                                       | Address                             |
+| ------------------ | --------------------------------------------- | ----------------------------------- |
+| API (the back end) | Our AWS server, in Docker, behind Caddy (TLS) | https://keel.34-229-223-86.sslip.io |
+| Web app (the UI)   | Vercel, as a static site built from `web/`    | https://keel-ruddy-beta.vercel.app  |
+
+Vercel only hosts the web app. Its root directory is set to `web`, so it builds `web/` into static
+files and never sees or runs the API. Pushing to GitHub redeploys the web app only; the API is
+updated on the server (`docker build -t keel-api .` from the root of this repository).
+
+The production build reads the API address from `web/.env.production` (`VITE_KEEL_API_BASE`, a
+public URL). A `VITE_KEEL_API_BASE` set in Vercel's settings takes priority.
+
+> On Vercel, always set **Root Directory** to `web`. With the repository root instead, Vercel would
+> treat the `api/` folder as serverless functions.
 
 ### API
 

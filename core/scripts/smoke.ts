@@ -15,7 +15,7 @@ import {
 } from "../src/index.ts";
 
 // Keel shares the backend's .env, which sits above Keel's own workspace root.
-loadRootEnvFile(resolve(import.meta.dirname, "../../.."));
+loadRootEnvFile(resolve(import.meta.dirname, "../.."));
 const helius = new HeliusClient(parseEnv(heliusEnvSchema));
 const coingecko = new CoinGeckoClient(parseEnv(coingeckoEnvSchema));
 const reader: ExposureReader = {

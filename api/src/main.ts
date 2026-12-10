@@ -22,7 +22,7 @@ import { createJupiterQuotes } from "./jupiter.ts";
 import { KeelStore } from "./store.ts";
 
 // Keel runs on the shared backend and reads its .env, which sits above Keel's own workspace.
-loadRootEnvFile(resolve(import.meta.dirname, "../../.."));
+loadRootEnvFile(resolve(import.meta.dirname, "../.."));
 
 const wallets = (fallback: string) =>
   z
