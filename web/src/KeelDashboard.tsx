@@ -330,11 +330,15 @@ export default function KeelDashboard() {
           }}
         >
           <span>
-            Market data from{" "}
+            Data provided by{" "}
             <a href="https://www.coingecko.com" target="_blank" rel="noopener noreferrer">
               CoinGecko
             </a>{" "}
-            · on-chain data from Helius · quotes from Jupiter
+            · On-chain data provided by{" "}
+            <a href="https://www.geckoterminal.com" target="_blank" rel="noopener noreferrer">
+              GeckoTerminal
+            </a>{" "}
+            · holders from Helius · quotes from Jupiter
             {(current.data?.model ?? meta?.model) && ` · ${current.data?.model ?? meta?.model}`}
           </span>
           <span>Conditional scenarios, not forecasts or financial advice.</span>

@@ -659,7 +659,7 @@ function Footer() {
         </div>
       </div>
       <p className="lp-footer-note">
-        Market data from{" "}
+        Data provided by{" "}
         <a
           className="lp-underline"
           href="https://www.coingecko.com"
@@ -668,7 +668,16 @@ function Footer() {
         >
           CoinGecko
         </a>{" "}
-        · on-chain data from Helius · quotes from Jupiter. Observed data and conditional models, not
+        · On-chain data provided by{" "}
+        <a
+          className="lp-underline"
+          href="https://www.geckoterminal.com"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          GeckoTerminal
+        </a>{" "}
+        · holders from Helius · quotes from Jupiter. Observed data and conditional models, not
         financial advice.
       </p>
     </footer>
