@@ -269,17 +269,38 @@ describe("gatherObservations", () => {
   const ok: TokenLargestAccounts = { context: { slot: 1 }, value: [] };
   const many = portfolio(mints.map((m) => position(m, 100)));
 
-  it("runs at most 3 holder lookups at once and retries a throttled one", async () => {
+  const noWait = async () => {};
+
+  it("runs at most 2 holder lookups at once and retries a throttled one", async () => {
     const calls = new Map<string, number>();
     const { r, peak } = reader(async (mint) => {
       calls.set(mint, (calls.get(mint) ?? 0) + 1);
       if (mint === "M2" && calls.get(mint) === 1) throw new Error("helius timed out");
       return ok;
     });
-    const out = await gatherObservations(many, r);
-    expect(peak()).toBeLessThanOrEqual(3);
+    const out = await gatherObservations(many, r, undefined, noWait);
+    expect(peak()).toBeLessThanOrEqual(2);
     expect(calls.get("M2")).toBe(2);
     expect(out.get("M2")?.largest).not.toBeNull();
+  });
+
+  it("waits longer between tries while the RPC keeps shedding load, then gives up", async () => {
+    const calls = new Map<string, number>();
+    const waits: number[] = [];
+    const { r } = reader(async (mint) => {
+      calls.set(mint, (calls.get(mint) ?? 0) + 1);
+      if (mint === "M3" && (calls.get(mint) ?? 0) <= 3) throw new Error("index service overloaded");
+      if (mint === "M4") throw new Error("request deprioritized");
+      return ok;
+    });
+    const out = await gatherObservations(many, r, undefined, async (ms) => {
+      waits.push(ms);
+    });
+    expect(calls.get("M3")).toBe(4);
+    expect(out.get("M3")?.largest).not.toBeNull();
+    expect(calls.get("M4")).toBe(4);
+    expect(out.get("M4")?.largest).toBeNull();
+    expect(waits.filter((w) => w === 5_000)).toHaveLength(2);
   });
 
   it("does not retry a mint the RPC refuses by size, and says why", async () => {
@@ -289,7 +310,7 @@ describe("gatherObservations", () => {
       if (mint === "M1") throw new Error("Too many accounts requested (10000000 pubkeys)");
       return ok;
     });
-    const out = await gatherObservations(many, r);
+    const out = await gatherObservations(many, r, undefined, noWait);
     expect(calls.get("M1")).toBe(1);
     const observed = out.get("M1");
     expect(observed?.largest).toBeNull();

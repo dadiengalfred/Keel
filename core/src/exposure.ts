@@ -477,7 +477,12 @@ const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 /** The RPC refuses to rank holders of mints with millions of accounts (wrapped SOL, for one). */
 const TOO_WIDELY_HELD = /too many accounts/i;
 /** Ranking holders is a heavy RPC call (seconds each); a burst of them gets throttled. */
-const HOLDER_LOOKUPS_AT_ONCE = 3;
+const HOLDER_LOOKUPS_AT_ONCE = 2;
+/**
+ * Helius sheds load on this call with errors ("deprioritized", "overloaded") that clear within
+ * seconds, so a throttled lookup waits and tries again instead of leaving the holding without holders.
+ */
+const HOLDER_RETRY_DELAYS_MS = [1_000, 2_500, 5_000];
 
 /** Bid depth within 2% across trusted exchanges, summed per exchange, deepest exchange first. */
 export function exchangeDepthOf(exchange: HoldingObservation["exchange"]): {
@@ -522,6 +527,7 @@ export async function gatherObservations(
   portfolio: Portfolio,
   reader: ExposureReader,
   now: () => Date = () => new Date(),
+  sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
 ): Promise<Map<string, HoldingObservation>> {
   const modeled = selectModeled(portfolio.positions);
   const out = new Map<string, HoldingObservation>();
@@ -556,14 +562,22 @@ export async function gatherObservations(
         const [tickers, venues] = await Promise.all([reader.coinTickers(coin.id), trusted]);
         return venues ? { tickers, trusted: venues } : null;
       })();
-      const largestOnce = () => holderSlot(() => reader.getTokenLargestAccounts(marketMint));
+      const largestWithRetry = async () => {
+        for (let attempt = 0; ; attempt++) {
+          try {
+            return await holderSlot(() => reader.getTokenLargestAccounts(marketMint));
+          } catch (e) {
+            const delay = HOLDER_RETRY_DELAYS_MS[attempt];
+            // A refusal by size is final; waiting outside the slot lets other lookups run.
+            if (delay === undefined || TOO_WIDELY_HELD.test(errorText(e))) throw e;
+            await sleep(delay);
+          }
+        }
+      };
       const [pools, supply, largest] = await Promise.allSettled([
         reader.onchainTokenPools(NETWORK, marketMint),
         reader.getTokenSupply(marketMint),
-        // One more try for a throttled or timed-out call; a refusal by size is final.
-        largestOnce().catch((e: unknown) =>
-          TOO_WIDELY_HELD.test(errorText(e)) ? Promise.reject(e) : largestOnce(),
-        ),
+        largestWithRetry(),
       ]);
       if (pools.status === "fulfilled") obs.pools = pools.value;
       else obs.errors.push(`pools: ${errorText(pools.reason)}`);
