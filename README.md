@@ -15,7 +15,7 @@ forecast or investment advice.
 | ------------------- | --------------------------------------------------------------------------------------------------- |
 | **Live app**        | https://keel-ruddy-beta.vercel.app (paste any public Solana wallet address, or pick an example)     |
 | **Public API**      | https://keel.34-229-223-86.sslip.io (try [`/v1/meta`](https://keel.34-229-223-86.sslip.io/v1/meta)) |
-| **Demo video**      | _add the link here (3 minutes or less)_                                                             |
+| **Demo video**      | https://youtu.be/Ncp2uZLNzGc                                                                        |
 | **Hackathon track** | Long Tail: Trading & Financial Markets                                                              |
 
 ## The problem, in plain words
