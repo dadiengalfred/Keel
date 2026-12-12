@@ -53,6 +53,13 @@ const keelEnvSchema = z.object({
   ),
   /** Empty disables the landing page figures. Defaults to the first example wallet. */
   KEEL_SHOWCASE_WALLET: z.string().trim().optional(),
+  /** Shared judge account. Its password is public, so it may not be changed. */
+  KEEL_DEMO_EMAIL: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .optional()
+    .transform((value) => value || null),
 });
 
 const env = parseEnv(
@@ -145,6 +152,7 @@ const app = await buildApp({
       ? (env.KEEL_EXAMPLE_WALLETS[0] ?? null)
       : env.KEEL_SHOWCASE_WALLET || null,
   quote: createJupiterQuotes({}, undefined, (err) => logger.warn({ err }, "jupiter quote failed")),
+  demoEmail: env.KEEL_DEMO_EMAIL,
 });
 
 onShutdown(logger, async () => {

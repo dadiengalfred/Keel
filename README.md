@@ -14,6 +14,7 @@ forecast or investment advice.
 |                     |                                                                                                     |
 | ------------------- | --------------------------------------------------------------------------------------------------- |
 | **Live app**        | https://keel-ruddy-beta.vercel.app (paste any public Solana wallet address, or pick an example)     |
+| **Judge login**     | `judge@example.com` / `nexus-judge-2026`, for paper trading (a demo paper account is already there) |
 | **Public API**      | https://keel.213-199-32-40.sslip.io (try [`/v1/meta`](https://keel.213-199-32-40.sslip.io/v1/meta)) |
 | **Demo video**      | https://youtu.be/Ncp2uZLNzGc                                                                        |
 | **Launch thread**   | https://x.com/dadiengalfred/status/2131196360041095473                                              |

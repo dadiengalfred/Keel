@@ -504,6 +504,33 @@ describe("password change", () => {
     });
     expect(ok.json()).toEqual({ ok: true });
   });
+
+  it("refuses for the shared judge account", async () => {
+    const judgeApp = await buildApp({
+      logger: pino({ level: "silent" }),
+      corsOrigins: [],
+      auth,
+      store,
+      analyze,
+      quote,
+      sources: [],
+      network: "Solana mainnet",
+      examples: [],
+      showcase: null,
+      llm: null,
+      demoEmail: "u@test",
+    });
+    const before = passwordChanges;
+    const res = await judgeApp.inject({
+      method: "POST",
+      url,
+      headers: signedIn,
+      payload: { currentPassword: "right", newPassword: "long-enough-1" },
+    });
+    expect(res.statusCode).toBe(403);
+    expect(passwordChanges).toBe(before);
+    await judgeApp.close();
+  });
 });
 
 describe("meta and showcase", () => {

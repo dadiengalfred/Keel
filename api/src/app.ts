@@ -76,6 +76,8 @@ export interface AppDeps {
   /** Writes grounded explanations; null when no model is configured. */
   llm: ChatModel | null;
   now?: () => number;
+  /** Shared judge account whose password is public; it may not change it. */
+  demoEmail?: string | null;
 }
 
 export type AnalyzeFn = AppDeps["analyze"];
@@ -319,6 +321,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   app.post("/v1/auth/password", async (request, reply) => {
     const user = await userOf(request);
     if (!user) return deny(reply, 401, "unauthorized", "Sign in to change your password");
+    if (deps.demoEmail && user.email?.toLowerCase() === deps.demoEmail) {
+      return deny(reply, 403, "forbidden", "The shared judge account's password can't be changed");
+    }
     const body = PasswordBody.safeParse(request.body);
     if (!body.success) {
       return deny(reply, 400, "bad_request", "The new password needs 8 or more characters");
