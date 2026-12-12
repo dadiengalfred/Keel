@@ -14,7 +14,7 @@ forecast or investment advice.
 |                     |                                                                                                     |
 | ------------------- | --------------------------------------------------------------------------------------------------- |
 | **Live app**        | https://keel-ruddy-beta.vercel.app (paste any public Solana wallet address, or pick an example)     |
-| **Public API**      | https://keel.34-229-223-86.sslip.io (try [`/v1/meta`](https://keel.34-229-223-86.sslip.io/v1/meta)) |
+| **Public API**      | https://keel.213-199-32-40.sslip.io (try [`/v1/meta`](https://keel.213-199-32-40.sslip.io/v1/meta)) |
 | **Demo video**      | https://youtu.be/Ncp2uZLNzGc                                                                        |
 | **Launch thread**   | https://x.com/dadiengalfred/status/2131196360041095473                                              |
 | **Hackathon track** | Long Tail: Trading & Financial Markets                                                              |
@@ -252,7 +252,7 @@ The web app reads `VITE_KEEL_API_BASE` (default `http://127.0.0.1:4100`).
 
 | Part               | Runs on                                       | Address                             |
 | ------------------ | --------------------------------------------- | ----------------------------------- |
-| API (the back end) | Our AWS server, in Docker, behind Caddy (TLS) | https://keel.34-229-223-86.sslip.io |
+| API (the back end) | Our own server, in Docker, behind Caddy (TLS) | https://keel.213-199-32-40.sslip.io |
 | Web app (the UI)   | Vercel, as a static site built from `web/`    | https://keel-ruddy-beta.vercel.app  |
 
 Vercel only hosts the web app. Its root directory is set to `web`, so it builds `web/` into static
